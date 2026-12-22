@@ -1772,9 +1772,27 @@ void i3c_slave_irq_handler(I3C_Type *i3c, i3c_xfer_t *xfer)
                     xfer->rx_cur_cnt = rx_len;
                 } else {
                     if (rx_len > xfer->rx_cur_cnt) {
-                        i3c_receive(i3c, xfer, (rx_len - xfer->rx_cur_cnt));
-                    }
+                        if (rx_len > xfer->rx_len) {
+                            /* More data arrived than armed */
+                            uint16_t left;
 
+                            if (xfer->rx_cur_cnt < xfer->rx_len) {
+                                /* Armed number of bytes are not read from FIFO yet */
+                                i3c_receive(i3c, xfer,
+                                            (uint16_t)(xfer->rx_len - xfer->rx_cur_cnt));
+                            }
+
+                            /* Drain more than armed number of bytes */
+                            for (left = i3c_get_avail_rx_buf_len(i3c);
+                                 left != 0U; left -= 4U) {
+                                (void)i3c_read_rx_data(i3c);
+                            }
+                            xfer->rx_cur_cnt = rx_len;
+
+                        } else {
+                            i3c_receive(i3c, xfer, (rx_len - xfer->rx_cur_cnt));
+                        }
+                    }
                     if (xfer->rx_cur_cnt >= xfer->rx_len) {
                         i3c_disable_intr(i3c, I3C_INTR_STATUS_RX_THLD_STS);
                     }

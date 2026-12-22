@@ -27,7 +27,7 @@
 #error "I3C is not enabled in the RTE_Device.h"
 #endif
 
-#define ARM_I3C_DRV_VERSION ARM_DRIVER_VERSION_MAJOR_MINOR(9, 5) /* driver version */
+#define ARM_I3C_DRV_VERSION ARM_DRIVER_VERSION_MAJOR_MINOR(9, 6) /* driver version */
 
 #if I3C_DMA_ENABLE
 /* DMA helper macros */
@@ -3035,8 +3035,17 @@ static void I3Cx_HandleSuccess(I3C_RESOURCES *i3c, i3c_xfer_t *xfer, uint32_t *e
         } else
 #endif
         {
-            /* mark event as Rx Done */
-            *event |= ARM_I3C_EVENT_RX_DONE;
+            /* A response longer than the armed buffer is a failure */
+            if ((xfer->status & I3C_XFER_STATUS_SLV_RX_DONE) &&
+                (xfer->rx_cur_cnt > xfer->rx_len)) {
+                /* Bytes past the armed buffer are a communication error.
+                 * GetRxCount stays the armed length.
+                 */
+                xfer->rx_cur_cnt = xfer->rx_len;
+                *event = ARM_I3C_EVENT_TRANSFER_ERROR;
+            } else {
+                *event |= ARM_I3C_EVENT_RX_DONE;
+            }
             i3c->status.rx_busy     = 0;
             i3c->xfer.rx_buf        = NULL;
             i3c->xfer.rx_len        = 0U;
